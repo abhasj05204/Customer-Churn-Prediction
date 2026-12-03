@@ -47,6 +47,8 @@ class FeatureEngineeringTests(unittest.TestCase):
         self.assertEqual(engineered["ServiceCount"].tolist(), [5, 0])
         self.assertEqual(engineered["SecuritySupportCount"].tolist(), [2, 0])
         self.assertEqual(engineered["AvgMonthlyCharges"].tolist(), [80.0, 25.0])
+        self.assertTrue(pd.isna(engineered.loc[1, "TotalCharges"]))
+        self.assertEqual(engineered.loc[0, "TotalCharges"], 160.0)
 
     def test_split_features_target_excludes_target_and_identifier(self) -> None:
         engineered = engineer_features(sample_frame())
