@@ -142,7 +142,7 @@ function RiskRing({ probability }) {
 function ResultPanel({ result, onReset }) {
   const isChurn = result.predicted_state === "Churn";
   const percent = Math.round(result.churn_probability * 100);
-  const severity = result.risk_category || (percent >= 70 ? "High" : percent >= 40 ? "Medium" : "Low");
+  const severity = result.risk_category || (result.churn_probability >= Math.max(0.70, result.decision_threshold) ? "High" : result.churn_probability >= result.decision_threshold ? "Medium" : "Low");
   return (
     <section className={`result-card ${isChurn ? "result-risk" : "result-safe"}`} aria-live="polite">
       <div className="result-heading">
