@@ -53,6 +53,10 @@ def engineer_inference_features(df: pd.DataFrame) -> pd.DataFrame:
             raise ValueError(f"Column {column!r} has {bad} non-numeric values.")
         out[column] = converted
 
+    # Zero-tenure cumulative charges are unverified (source contains median-like values).
+    # Treat them as missing consistently at training and inference; impute inside CV.
+    out.loc[out["tenure"].eq(0), "TotalCharges"] = np.nan
+
     out["TenureGroup"] = pd.cut(
         out["tenure"],
         bins=[-1, 12, 24, 48, 60, float("inf")],
