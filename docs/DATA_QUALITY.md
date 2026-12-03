@@ -27,7 +27,7 @@ There are 11 rows where tenure is zero. All 11 have TotalCharges = 1,397.475, de
 
 This pattern is suspicious and may indicate the source data was pre-imputed, but this file alone cannot prove how or why. The audit therefore **flags but does not alter or drop these rows**. Before making modeling decisions, document the dataset source/cleaning process if possible and compare model performance with a transparent, training-fold-only treatment of this feature.
 
-The current feature-engineering cell calculates AvgMonthlyCharges using TotalCharges / tenure and fills undefined values with MonthlyCharges. For tenure-zero rows this means AvgMonthlyCharges becomes MonthlyCharges, but the raw TotalCharges feature itself still retains the repeated value. We will test feature handling during model validation rather than silently changing the selected source file.
+The shared training/inference feature engineering now masks TotalCharges for zero-tenure rows as unknown, without changing the source CSV or dropping customers. AvgMonthlyCharges falls back to MonthlyCharges; the numeric preprocessing pipeline imputes TotalCharges using training-fold statistics. This is a conservative modeling assumption, not proof that the original charges were wrong. Retrain the saved pipeline and compare validation results before claiming improved performance.
 
 ## Reproduce
 
