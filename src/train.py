@@ -156,7 +156,7 @@ def run_baseline_experiment(
         },
         "warning": (
             "This experiment selects a baseline using training-only cross-validation and "
-            "does not calculate holdout metrics. StateNextMonth is the supplied target, but its "
+            "does not calculate holdout metrics. State is the recorded churn-status target; its "
             "real-world provenance and temporal alignment have not been independently verified."
         ),
     }
