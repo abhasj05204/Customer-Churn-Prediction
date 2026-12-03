@@ -65,6 +65,12 @@ class FinalizationTests(unittest.TestCase):
             self.assertGreaterEqual(metrics["brier_score"], 0.0)
             self.assertGreaterEqual(metrics["log_loss"], 0.0)
 
+    def test_precision_threshold_with_recall_floor(self):
+        threshold, report = select_f1_threshold([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8], thresholds=[0.3, 0.5], min_recall=0.5)
+        self.assertEqual(threshold, 0.5)
+        self.assertEqual(report["selection_metric"], "PRECISION")
+        self.assertGreaterEqual(report["selected_validation_metrics"]["recall"], 0.5)
+
     def test_rejects_invalid_threshold_inputs(self) -> None:
         with self.assertRaisesRegex(ValueError, "same non-zero length"):
             select_f1_threshold([0, 1], [0.1])
