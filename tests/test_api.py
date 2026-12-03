@@ -19,7 +19,7 @@ def sample_customer() -> dict:
         "SeniorCitizen": 0,
         "Partner": "Yes",
         "Dependents": "No",
-        "tenure": 80,
+        "tenure": 70,
         "PhoneService": "Yes",
         "MultipleLines": "Yes",
         "InternetService": "Fiber optic",
@@ -33,7 +33,7 @@ def sample_customer() -> dict:
         "PaperlessBilling": "Yes",
         "PaymentMethod": "Electronic check",
         "MonthlyCharges": 95.0,
-        "TotalCharges": 7600.0,
+        "TotalCharges": 6650.0,
     }
 
 
@@ -53,7 +53,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.post("/predict", json=sample_customer())
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
-        self.assertAlmostEqual(body["churn_probability"], 0.8)
+        self.assertAlmostEqual(body["churn_probability"], 0.7)
         self.assertEqual(body["predicted_state"], "Churn")
         self.assertEqual(body["decision_threshold"], 0.5)
         self.assertEqual(body["risk_category"], "High")
@@ -66,6 +66,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["count"], 2)
         self.assertEqual(len(response.json()["predictions"]), 2)
+
+    def test_risk_bands_follow_threshold(self):
+        client = TestClient(create_app(model=DummyModel(), threshold=0.28))
+        for tenure, expected in [(27, "Low"), (28, "Medium"), (70, "High")]:
+            response = client.post("/predict", json={**sample_customer(), "tenure": tenure})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["risk_category"], expected)
+
+    def test_rejects_inconsistent_services(self):
+        for changes in [{"PhoneService": "No"}, {"InternetService": "No"}, {"tenure": 73}]:
+            response = self.client.post("/predict", json={**sample_customer(), **changes})
+            self.assertEqual(response.status_code, 422)
 
     def test_missing_model_returns_service_unavailable(self) -> None:
         from pathlib import Path
