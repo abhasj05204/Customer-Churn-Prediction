@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.feature_engineering import engineer_inference_features
 
@@ -40,8 +40,17 @@ class CustomerFeatures(BaseModel):
     Contract: Literal["Month-to-month", "One year", "Two year"]
     PaperlessBilling: Literal["Yes", "No"]
     PaymentMethod: Literal["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"]
-    MonthlyCharges: float = Field(gt=0)
-    TotalCharges: float = Field(ge=0)
+    MonthlyCharges: float = Field(gt=0, allow_inf_nan=False)
+    TotalCharges: float = Field(ge=0, allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def validate_service_dependencies(self):
+        if (self.PhoneService == 'No') != (self.MultipleLines == 'No phone service'):
+            raise ValueError('MultipleLines must agree with PhoneService.')
+        for name in ('OnlineSecurity', 'OnlineBackup', 'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies'):
+            if (self.InternetService == 'No') != (getattr(self, name) == 'No internet service'):
+                raise ValueError(f'{name} must agree with InternetService.')
+        return self
 
 
 class PredictionResponse(BaseModel):
