@@ -149,6 +149,7 @@ def create_app(
     application.state.model = loaded_model
     application.state.model_path = str(resolved_model_path)
     application.state.threshold = chosen_threshold
+    application.state.high_threshold = max(0.70, chosen_threshold)
     application.state.model_name = _model_name(loaded_model) if loaded_model is not None else None
 
     allowed_origins = [
@@ -182,9 +183,9 @@ def create_app(
             "target": "State",
             "decision_threshold": float(application.state.threshold),
             "risk_bands": {
-                "low": "below 40%",
-                "medium": "40% to below 70%",
-                "high": "70% or above",
+                "low": f"below {application.state.threshold:.1%}",
+                "medium": f"{application.state.threshold:.1%} to below {application.state.high_threshold:.1%}",
+                "high": f"{application.state.high_threshold:.1%} or above",
             },
         }
 
@@ -209,7 +210,7 @@ def create_app(
             raise HTTPException(status_code=422, detail=f"Could not process customer input: {exc}") from exc
 
         label = "Churn" if churn_probability >= application.state.threshold else "No Churn"
-        risk_category = "High" if churn_probability >= 0.70 else "Medium" if churn_probability >= 0.40 else "Low"
+        risk_category = "High" if churn_probability >= application.state.high_threshold else "Medium" if churn_probability >= application.state.threshold else "Low"
         return PredictionResponse(
             churn_probability=churn_probability,
             predicted_state=label,
