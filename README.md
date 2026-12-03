@@ -233,7 +233,9 @@ npm run dev
 
 The frontend is available at `http://127.0.0.1:5173`. Set `VITE_API_BASE_URL` in `frontend/.env` if the API is running elsewhere. The backend allows local Vite origins by default; configure `CHURN_CORS_ORIGINS` with comma-separated exact origins for another deployment. Do not put API keys or secrets in `VITE_*` variables because frontend variables are bundled into browser code.
 
-The dashboard sends customer inputs to `POST /predict`, displays the returned probability and chosen threshold, and makes no prediction when the API/model is unavailable. It clearly labels the current target as `State` classification, not verified next-month churn.
+The dashboard sends customer inputs to `POST /predict`, displays the returned probability and chosen threshold, and makes no prediction when the API/model is unavailable.
+
+The dashboard also includes dataset-derived segment statistics (`GET /analytics`), saved evaluation metrics and confusion matrix (`GET /evaluation`), and on-demand individual probability-space Shapley contributions (`POST /explain`). Retrain with `python -m src.finalize --output-dir outputs` to generate the development-only explanation background. To explore a precision-oriented decision policy, add `--min-recall 0.70`; the recall floor is a validation constraint, not a guaranteed holdout result. The default remains F1 optimization. Browser integration checks run against a local API and a freshly trained smoke-test model in GitHub Actions. It clearly labels the current target as `State` classification, not verified next-month churn.
 
 ## Run the existing notebook
 
