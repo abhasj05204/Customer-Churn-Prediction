@@ -267,6 +267,18 @@ def create_app(
     def predict(customer: CustomerFeatures) -> PredictionResponse:
         return predict_many([customer])[0]
 
+    @application.post("/api/explain")
+    @application.post("/explain")
+    def explain(customer: CustomerFeatures) -> dict:
+        if application.state.model is None:
+            raise HTTPException(status_code=503, detail="Model artifact unavailable.")
+        from src.local_explanation import explain_customer
+        try:
+            frame = engineer_inference_features(pd.DataFrame([customer.model_dump()]))
+            return explain_customer(application.state.model, frame)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     @application.post("/api/predict/batch", response_model=BatchPredictionResponse)
     @application.post("/predict/batch", response_model=BatchPredictionResponse)
     def predict_batch(request: BatchPredictionRequest) -> BatchPredictionResponse:
