@@ -91,9 +91,11 @@ function Icon({ name, size = 18 }) {
   return <svg {...common}>{paths[name] || paths.spark}</svg>;
 }
 
-function Field({ field, value, onChange }) {
+function Field({ field, value, onChange, form }) {
   const id = `field-${field.name}`;
-  const options = field.options || [];
+  let options = field.options || [];
+  if (field.name === "MultipleLines") options = form.PhoneService === "No" ? ["No phone service"] : ["Yes", "No"];
+  if (["OnlineSecurity", "OnlineBackup", "DeviceProtection", "TechSupport", "StreamingTV", "StreamingMovies"].includes(field.name)) options = form.InternetService === "No" ? ["No internet service"] : ["Yes", "No"];
   return (
     <label className="field" htmlFor={id}>
       <span className="field-label">{field.label}</span>
@@ -149,7 +151,7 @@ function ResultPanel({ result, onReset }) {
         <div className="result-icon"><Icon name={isChurn ? "pulse" : "shield"} size={22} /></div>
         <div>
           <p className="eyebrow">PREDICTION COMPLETE</p>
-          <h2>{isChurn ? "Churn signal detected" : "Customer likely to stay"}</h2>
+          <h2>{isChurn ? "Churn signal detected" : "No churn signal detected"}</h2>
         </div>
         <span className={`status-pill ${isChurn ? "status-warn" : "status-good"}`}>
           {isChurn ? "At risk" : "Lower risk"}
@@ -213,7 +215,14 @@ export default function App() {
 
   const updateField = (event) => {
     const { name, value } = event.target;
-    setForm((current) => ({ ...current, [name]: value }));
+    setForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === "PhoneService") next.MultipleLines = value === "No" ? "No phone service" : "No";
+      if (name === "InternetService") {
+        for (const field of ["OnlineSecurity", "OnlineBackup", "DeviceProtection", "TechSupport", "StreamingTV", "StreamingMovies"]) next[field] = value === "No" ? "No internet service" : "No";
+      }
+      return next;
+    });
     setError("");
   };
 
@@ -255,7 +264,6 @@ export default function App() {
       } else {
         setError(err.message || "Could not connect to the prediction API.");
       }
-      setApiStatus("offline");
     } finally {
       setLoading(false);
     }
@@ -359,7 +367,7 @@ export default function App() {
                   <span className="group-number">0{groupIndex + 1}</span>
                 </div>
                 <div className={`field-grid ${group.id === "services" ? "service-grid" : ""}`}>
-                  {group.fields.map((field) => <Field key={field.name} field={field} value={form[field.name]} onChange={updateField} />)}
+                  {group.fields.map((field) => <Field key={field.name} field={field} form={form} value={form[field.name]} onChange={updateField} />)}
                 </div>
               </section>
             ))}
