@@ -192,6 +192,56 @@ function ResultPanel({ result, onReset }) {
   );
 }
 
+function useDashboardData(endpoint) {
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/${endpoint}`, { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error("Data unavailable. Check the local API and generated artifacts."); return response.json(); })
+      .then(data => setState({ data }))
+      .catch(error => { if (error.name !== "AbortError") setState({ error: error.message }); });
+    return () => controller.abort();
+  }, [endpoint]);
+  return state;
+}
+
+function AnalyticsPanel() {
+  const { data, error, loading } = useDashboardData("analytics");
+  const [segment, setSegment] = useState("Contract");
+  return <section id="analytics" className="form-card dashboard-panel">
+    <h2>Dataset overview & analytics</h2>
+    {loading && <p>Loading dataset statistics…</p>}
+    {error && <p role="alert">{error}</p>}
+    {data && <>
+      <div className="dashboard-kpis">
+        <article><span>Customers</span><strong>{data.customers.toLocaleString()}</strong></article>
+        <article><span>Recorded churn</span><strong>{data.churned.toLocaleString()}</strong></article>
+        <article><span>Churn rate</span><strong>{(data.churn_rate * 100).toFixed(2)}%</strong></article>
+      </div>
+      <label>Group by <select value={segment} onChange={event => setSegment(event.target.value)}>{Object.keys(data.segments).map(key => <option key={key}>{key}</option>)}</select></label>
+      <div className="dashboard-bars">{data.segments[segment].map(row => <div key={row.label}><span>{row.label} · {row.churned}/{row.customers}</span><div className="dashboard-track"><div style={{width: `${row.rate * 100}%`}} /></div><strong>{(row.rate * 100).toFixed(1)}%</strong></div>)}</div>
+      <p>Descriptive rates from the source dataset, not future predictions.</p>
+    </>}
+  </section>;
+}
+
+function EvaluationPanel() {
+  const { data, error, loading } = useDashboardData("evaluation");
+  return <section id="model-evaluation" className="form-card dashboard-panel">
+    <h2>Model evaluation</h2>
+    {loading && <p>Loading saved evaluation…</p>}
+    {error && <p role="alert">{error}</p>}
+    {data && <>
+      <p>{data.final_model} · {data.selected_calibration_method} calibration · threshold {(data.final_threshold * 100).toFixed(1)}%</p>
+      <div className="dashboard-kpis">{Object.entries(data.holdout_test_evaluation.metrics).map(([key, value]) => <article key={key}><span>{key.replaceAll("_", " ")}</span><strong>{value.toFixed(3)}</strong></article>)}</div>
+      <h3>Confusion matrix</h3><p>Actual rows, predicted columns: No Churn, Churn</p>
+      <table><thead><tr><th>Actual</th><th>No Churn</th><th>Churn</th></tr></thead><tbody>{data.holdout_test_evaluation.confusion_matrix.map((row, i) => <tr key={i}><th>{i ? "Churn" : "No Churn"}</th>{row.map((value, j) => <td key={j}>{value}</td>)}</tr>)}</tbody></table>
+      <h3>Cross-validation model comparison</h3><div className="dashboard-bars">{Object.entries(data.baseline_cross_validation).map(([name, metrics]) => <div key={name}><span>{name}</span><div className="dashboard-track"><div style={{width: `${metrics.roc_auc.mean * 100}%`}} /></div><strong>{metrics.roc_auc.mean.toFixed(3)}</strong></div>)}</div>
+      <p>Metrics describe the saved evaluation artifact, not a newly verified future forecast.</p>
+    </>}
+  </section>;
+}
+
 export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [result, setResult] = useState(null);
@@ -294,15 +344,10 @@ export default function App() {
         <nav className="side-nav" aria-label="Main navigation">
           <a className="nav-link active" href="#overview"><Icon name="grid" /> <span>Overview</span><span className="nav-active-dot" /></a>
           <a className="nav-link" href="#customer-form"><Icon name="user" /> <span>Customer analysis</span></a>
-          <a className="nav-link" href="#how-it-works"><Icon name="chart" /> <span>How it works</span></a>
+          <a className="nav-link" href="#analytics"><Icon name="chart" /> <span>Data analytics</span></a>
+          <a className="nav-link" href="#model-evaluation"><Icon name="pulse" /> <span>Model evaluation</span></a>
         </nav>
         <div className="sidebar-spacer" />
-        <div className="sidebar-callout">
-          <div className="callout-orb"><Icon name="spark" size={18} /></div>
-          <strong>Make every signal count.</strong>
-          <p>Use model predictions as one input to customer-retention decisions.</p>
-          <a href="#how-it-works">Explore the workflow <Icon name="arrow" size={14} /></a>
-        </div>
         <div className="sidebar-footer"><span className="footer-dot" /> Machine learning workspace <span className="footer-version">v1.0</span></div>
       </aside>
 
@@ -312,42 +357,10 @@ export default function App() {
           <div className={`api-status api-${apiStatus}`}><span className="api-status-dot" />{apiLabel}<button className="icon-button" title="Check API connection again" onClick={checkApi} type="button"><Icon name="refresh" size={15} /></button></div>
         </header>
 
-        <section className="hero" id="overview">
-          <div className="hero-copy">
-            <div className="hero-kicker"><span className="kicker-line" /> CUSTOMER RETENTION INTELLIGENCE</div>
-            <h1>Understand your<br /><span>customer signals.</span></h1>
-            <p>Bring customer, service and billing details together to explore the model's churn classification and support more informed retention decisions.</p>
-            <a className="hero-link" href="#customer-form">Analyze a customer <Icon name="arrow" size={16} /></a>
-          </div>
-          <div className="hero-art" aria-hidden="true">
-            <div className="art-halo halo-one" />
-            <div className="art-halo halo-two" />
-            <div className="art-orbit orbit-one" />
-            <div className="art-orbit orbit-two" />
-            <div className="art-core"><Icon name="pulse" size={42} /></div>
-            <div className="art-chip chip-top"><span className="chip-dot lilac" /> Predictive signals</div>
-            <div className="art-chip chip-bottom"><span className="chip-dot mint" /> Connected pipeline</div>
-            <div className="art-node node-one" />
-            <div className="art-node node-two" />
-            <div className="art-node node-three" />
-          </div>
+        <section className="analysis-heading" id="overview">
+          <div><p className="eyebrow">ML DASHBOARD</p><h1>Customer churn analysis</h1><p className="section-subtitle">Explore recorded churn, run predictions and inspect model quality.</p></div>
         </section>
-
-        <section className="quick-stats" aria-label="Dataset facts">
-          <article className="stat-card">
-            <span className="stat-icon lavender"><Icon name="user" size={18} /></span>
-            <div><span className="stat-label">Dataset size</span><strong>7,043 <small>customers</small></strong><span className="stat-note">Selected project dataset</span></div>
-          </article>
-          <article className="stat-card">
-            <span className="stat-icon aqua"><Icon name="layers" size={18} /></span>
-            <div><span className="stat-label">Input features</span><strong>19 <small>raw fields</small></strong><span className="stat-note">Profile, service & billing</span></div>
-          </article>
-          <article className="stat-card">
-            <span className="stat-icon peach"><Icon name="shield" size={18} /></span>
-            <div><span className="stat-label">Prediction target</span><strong>State <small>label</small></strong><span className="stat-note">Recorded status classification</span></div>
-          </article>
-        </section>
-
+        <AnalyticsPanel />
         <section className="analysis-heading" id="customer-form">
           <div>
             <p className="eyebrow">CUSTOMER WORKSPACE</p>
@@ -403,14 +416,7 @@ export default function App() {
 
         {result && <div id="prediction-result" className="result-anchor"><ResultPanel result={result} onReset={resetPrediction} /></div>}
 
-        <section className="how-section" id="how-it-works">
-          <div><p className="eyebrow">METHODOLOGY</p><h2>Designed for responsible analysis</h2><p className="section-subtitle">A prediction is one piece of evidence—not a reason to act on a customer without context.</p></div>
-          <div className="principle-grid">
-            <article><span className="principle-icon"><Icon name="shield" /></span><h3>Consistent processing</h3><p>The same feature engineering and fitted preprocessing pipeline are reused for model inference.</p></article>
-            <article><span className="principle-icon"><Icon name="chart" /></span><h3>Transparent probability</h3><p>See the predicted State, probability and threshold that produced the classification.</p></article>
-            <article><span className="principle-icon"><Icon name="user" /></span><h3>Human-led decisions</h3><p>Use predictions alongside customer context, uncertainty and appropriate business review.</p></article>
-          </div>
-        </section>
+        <EvaluationPanel />
 
         <footer className="page-footer"><a className="footer-brand" href="#top"><span className="brand-mark mini"><Icon name="pulse" size={16} /></span> churnsense</a><span>Customer churn classification workspace</span><span>Powered by a connected ML API</span></footer>
       </main>
