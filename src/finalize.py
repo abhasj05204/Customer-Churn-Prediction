@@ -391,6 +391,9 @@ def run_final_evaluation(
         report["saved_model_path"] = str(model_path)
         import joblib
 
+        # Store a bounded development-only background for local probability explanations.
+        background = X_development.sample(n=min(32, len(X_development)), random_state=random_state)
+        final_pipeline.churn_explanation_background_ = background
         joblib.dump(final_pipeline, model_path)
         report_path.write_text(
             json.dumps(report, indent=2, ensure_ascii=False) + "\n",
