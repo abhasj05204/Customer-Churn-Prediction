@@ -142,6 +142,24 @@ function RiskRing({ probability }) {
 }
 
 function ResultPanel({ result, onReset }) {
+  const [explanation, setExplanation] = useState(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explanationError, setExplanationError] = useState("");
+  const explain = async () => {
+    setExplaining(true);
+    setExplanationError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/explain`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(result.customerInput), signal: AbortSignal.timeout(60000)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Explanation unavailable.");
+      if (Math.abs(data.probability - result.churn_probability) > 0.000001) throw new Error("Model changed. Run a new prediction.");
+      setExplanation(data);
+    } catch (error) { setExplanationError(error.message); }
+    finally { setExplaining(false); }
+  };
   const isChurn = result.predicted_state === "Churn";
   const percent = Math.round(result.churn_probability * 100);
   const severity = result.risk_category || (result.churn_probability >= Math.max(0.70, result.decision_threshold) ? "High" : result.churn_probability >= result.decision_threshold ? "Medium" : "Low");
@@ -184,6 +202,19 @@ function ResultPanel({ result, onReset }) {
           </div>
         </div>
       </div>
+      <section className="dashboard-panel" aria-label="Local explanation">
+        <h3>Why this prediction?</h3>
+        <button type="button" className="button button-secondary" disabled={explaining} onClick={explain}>{explaining ? "Calculating contributions…" : "Explain prediction"}</button>
+        {explanationError && <p role="alert">{explanationError}</p>}
+        {explanation && <>
+          <p>Estimated Shapley contributions to probability relative to a development-data baseline of {(explanation.baseline * 100).toFixed(1)}%.</p>
+          <div className="dashboard-bars">{explanation.factors.slice(0, 8).map(factor => <div key={factor.feature}>
+            <span>{factor.feature}</span><div className="dashboard-track"><div style={{width: `${Math.min(100, Math.abs(factor.contribution) * 100)}%`, background: factor.contribution >= 0 ? "#c65b55" : "#339080"}} /></div>
+            <strong>{factor.contribution >= 0 ? "+" : ""}{(factor.contribution * 100).toFixed(1)} pp</strong>
+          </div>)}</div>
+          <p>Top eight contributions shown; omitted factors also affect the score. Associations are not causal effects.</p>
+        </>}
+      </section>
       <div className="result-actions">
         <button className="button button-secondary" onClick={onReset} type="button"><Icon name="refresh" size={16} /> New prediction</button>
         <span className="result-footnote"><Icon name="check" size={14} /> Preprocessing + model API connected</span>
@@ -305,7 +336,7 @@ export default function App() {
         const message = typeof data.detail === "string" ? data.detail : "Prediction failed. Check the API and input values.";
         throw new Error(message);
       }
-      setResult(data);
+      setResult({ ...data, customerInput: payload });
       setApiStatus("online");
       window.setTimeout(() => document.getElementById("prediction-result")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     } catch (err) {
