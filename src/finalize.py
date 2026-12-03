@@ -1,7 +1,7 @@
 """Select a model/threshold without using the holdout, then evaluate once.
 
 The supported dataset target is recorded State. Its semantics describe current recorded status, not a future horizon.
-be independently verified before claiming real-world next-month forecasting.
+Temporal alignment must be independently verified before claiming future forecasting.
 """
 from __future__ import annotations
 
@@ -365,7 +365,7 @@ def run_final_evaluation(
             "threshold_objective": "validation F1; ties use recall then distance from 0.5",
         },
         "warning": (
-            "Final metrics describe classification of the supplied StateNextMonth label. Its provenance "
+            "Final metrics describe classification of the recorded State label. Its provenance "
             "and temporal alignment are unverified. The holdout was excluded from model and "
             "threshold selection and evaluated only after those choices were frozen."
         ),
