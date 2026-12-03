@@ -79,15 +79,19 @@ def select_f1_threshold(
     y_true: Any,
     probabilities: Any,
     thresholds: list[float] | None = None,
+    *,
+    min_recall: float | None = None,
 ) -> tuple[float, dict[str, Any]]:
-    """Select an F1 threshold on a separate validation split, not on the holdout."""
+    """Select F1 by default, or maximize precision subject to a validation recall floor."""
+    if min_recall is not None and not 0 < min_recall <= 1:
+        raise ValueError("min_recall must be in (0, 1].")
     y = np.asarray(y_true).reshape(-1)
     p = np.asarray(probabilities, dtype=float).reshape(-1)
     if len(y) == 0 or len(y) != len(p):
         raise ValueError("y_true and probabilities must have the same non-zero length.")
     if not np.isfinite(p).all() or ((p < 0) | (p > 1)).any():
         raise ValueError("probabilities must be finite values between 0 and 1.")
-    candidate_thresholds = thresholds or [round(index / 100, 2) for index in range(5, 96)]
+    candidate_thresholds = thresholds if thresholds is not None else [round(index / 100, 2) for index in range(5, 96)]
     if not candidate_thresholds:
         raise ValueError("At least one threshold is required.")
     if any(not 0.0 < threshold < 1.0 for threshold in candidate_thresholds):
@@ -102,17 +106,24 @@ def select_f1_threshold(
             "confusion_counts": result["confusion_counts"],
         })
 
-    # Maximize F1, then recall, then prefer a threshold closer to 0.5.
+    eligible = evaluations if min_recall is None else [
+        item for item in evaluations if item['metrics']['recall'] >= min_recall
+    ]
+    if not eligible:
+        raise ValueError('No candidate threshold satisfies the validation recall floor.')
+    objective = 'f1' if min_recall is None else 'precision'
+    # Maximize the selected objective, then recall, then proximity to 0.5.
     chosen = max(
-        evaluations,
+        eligible,
         key=lambda item: (
-            item["metrics"]["f1"],
+            item["metrics"][objective],
             item["metrics"]["recall"],
             -abs(item["threshold"] - 0.5),
         ),
     )
     return chosen["threshold"], {
-        "selection_metric": "F1",
+        "selection_metric": objective.upper(),
+        "minimum_validation_recall": min_recall,
         "tie_breakers": ["recall", "distance from 0.5"],
         "selected_threshold": chosen["threshold"],
         "selected_validation_metrics": chosen["metrics"],
@@ -222,6 +233,7 @@ def run_final_evaluation(
     random_state: int = 42,
     n_splits: int = 5,
     n_trials: int = 30,
+    min_recall: float | None = None,
 ) -> dict[str, Any]:
     """Select model/threshold using development data; evaluate final holdout once."""
     if not 0.05 <= test_size <= 0.5:
@@ -294,7 +306,7 @@ def run_final_evaluation(
         y_threshold, validation_probabilities, n_bins=10
     )
     chosen_threshold, threshold_report = select_f1_threshold(
-        y_threshold, validation_probabilities
+        y_threshold, validation_probabilities, min_recall=min_recall
     )
 
     # Freeze model/calibration/threshold, then refit on all development rows.
@@ -362,7 +374,7 @@ def run_final_evaluation(
             ),
             "threshold_selected_on_separate_validation_split": True,
             "resampling": "none",
-            "threshold_objective": "validation F1; ties use recall then distance from 0.5",
+            "threshold_objective": threshold_report["selection_metric"],
         },
         "warning": (
             "Final metrics describe classification of the recorded State label. Its provenance "
@@ -399,6 +411,7 @@ def main() -> None:
     parser.add_argument("--random-state", type=int, default=42)
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--trials", type=int, default=30)
+    parser.add_argument("--min-recall", type=float, default=None, help="Optional validation recall floor for precision maximization")
     args = parser.parse_args()
     report = run_final_evaluation(
         csv_path=args.csv,
@@ -408,6 +421,7 @@ def main() -> None:
         random_state=args.random_state,
         n_splits=args.folds,
         n_trials=args.trials,
+        min_recall=args.min_recall,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
