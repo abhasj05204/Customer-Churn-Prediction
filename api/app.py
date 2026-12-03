@@ -27,7 +27,7 @@ class CustomerFeatures(BaseModel):
     SeniorCitizen: Literal[0, 1]
     Partner: Literal["Yes", "No"]
     Dependents: Literal["Yes", "No"]
-    tenure: int = Field(ge=0)
+    tenure: int = Field(ge=0, le=72)
     PhoneService: Literal["Yes", "No"]
     MultipleLines: Literal["Yes", "No", "No phone service"]
     InternetService: Literal["DSL", "Fiber optic", "No"]
@@ -198,45 +198,49 @@ def create_app(
             },
         }
 
-    def predict_one(customer: CustomerFeatures) -> PredictionResponse:
+    def predict_many(customers: list[CustomerFeatures]) -> list[PredictionResponse]:
         if application.state.model is None:
             raise HTTPException(
                 status_code=503,
                 detail="Model artifact unavailable. Run 'python -m src.finalize --output-dir outputs' first.",
             )
         try:
-            raw_features = pd.DataFrame([customer.model_dump()])
+            raw_features = pd.DataFrame([customer.model_dump() for customer in customers])
             engineered = engineer_inference_features(raw_features)
             probabilities = np.asarray(application.state.model.predict_proba(engineered), dtype=float)
-            if probabilities.ndim != 2 or probabilities.shape[0] != 1 or probabilities.shape[1] < 2:
+            if probabilities.ndim != 2 or probabilities.shape[0] != len(customers) or probabilities.shape[1] < 2:
                 raise ValueError("Model returned an invalid probability array.")
-            churn_probability = float(probabilities[0, 1])
-            if not np.isfinite(churn_probability) or not 0.0 <= churn_probability <= 1.0:
+            positive = probabilities[:, 1]
+            if not np.isfinite(positive).all() or ((positive < 0) | (positive > 1)).any():
                 raise ValueError("Model returned an invalid churn probability.")
         except HTTPException:
             raise
         except (ValueError, TypeError, KeyError) as exc:
             raise HTTPException(status_code=422, detail=f"Could not process customer input: {exc}") from exc
 
-        label = "Churn" if churn_probability >= application.state.threshold else "No Churn"
-        risk_category = "High" if churn_probability >= application.state.high_threshold else "Medium" if churn_probability >= application.state.threshold else "Low"
-        return PredictionResponse(
+        results = []
+        for probability in positive:
+            churn_probability = float(probability)
+            label = "Churn" if churn_probability >= application.state.threshold else "No Churn"
+            risk_category = "High" if churn_probability >= application.state.high_threshold else "Medium" if churn_probability >= application.state.threshold else "Low"
+            results.append(PredictionResponse(
             churn_probability=churn_probability,
             predicted_state=label,
             decision_threshold=float(application.state.threshold),
             model_name=application.state.model_name or "unknown",
             risk_category=risk_category,
-        )
+            ))
+        return results
 
     @application.post("/api/predict", response_model=PredictionResponse)
     @application.post("/predict", response_model=PredictionResponse)
     def predict(customer: CustomerFeatures) -> PredictionResponse:
-        return predict_one(customer)
+        return predict_many([customer])[0]
 
     @application.post("/api/predict/batch", response_model=BatchPredictionResponse)
     @application.post("/predict/batch", response_model=BatchPredictionResponse)
     def predict_batch(request: BatchPredictionRequest) -> BatchPredictionResponse:
-        predictions = [predict_one(customer) for customer in request.customers]
+        predictions = predict_many(request.customers)
         return BatchPredictionResponse(predictions=predictions, count=len(predictions))
 
     return application
