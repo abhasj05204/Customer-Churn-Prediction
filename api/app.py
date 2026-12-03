@@ -198,6 +198,36 @@ def create_app(
             },
         }
 
+    @application.get("/api/analytics")
+    @application.get("/analytics")
+    def analytics() -> dict:
+        path = Path(__file__).resolve().parents[1] / "data" / "telco_churn.csv"
+        if not path.is_file():
+            raise HTTPException(status_code=503, detail="Dataset unavailable.")
+        frame = pd.read_csv(path)
+        positive = frame["State"].eq("Churn")
+        segments = {}
+        for column in ("Contract", "InternetService", "PaymentMethod", "gender", "SeniorCitizen"):
+            groups = frame.assign(churned=positive).groupby(column, observed=True)["churned"].agg(["size", "sum"])
+            segments[column] = [
+                {"label": str(label), "customers": int(row["size"]), "churned": int(row["sum"]),
+                 "rate": float(row["sum"] / row["size"])}
+                for label, row in groups.iterrows()
+            ]
+        return {"customers": len(frame), "churned": int(positive.sum()),
+                "churn_rate": float(positive.mean()), "segments": segments}
+
+    @application.get("/api/evaluation")
+    @application.get("/evaluation")
+    def evaluation() -> dict:
+        if not resolved_report_path.is_file():
+            raise HTTPException(status_code=503, detail="Generate the evaluation report locally first.")
+        try:
+            report = json.loads(resolved_report_path.read_text(encoding="utf-8"))
+            return {key: report[key] for key in ("final_model", "final_threshold", "holdout_test_evaluation", "baseline_cross_validation", "selected_calibration_method", "split")}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Evaluation report is incomplete.") from exc
+
     def predict_many(customers: list[CustomerFeatures]) -> list[PredictionResponse]:
         if application.state.model is None:
             raise HTTPException(
