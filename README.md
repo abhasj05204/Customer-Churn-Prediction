@@ -1,6 +1,12 @@
 # Customer Churn Prediction
 
-A machine-learning project exploring churn classification in a Telco-style dataset. The repository includes the EDA notebook, reusable feature engineering and preprocessing, leakage-safe cross-validation and Optuna workflows, threshold selection, SHAP explainability, a FastAPI prediction service, a React frontend, data audits, tests, and GitHub Actions. Hosted production deployment and monitoring remain to be configured.
+A machine-learning project exploring churn classification in a Telco-style dataset. The repository includes the EDA notebook, reusable feature engineering and preprocessing, leakage-safe cross-validation and Optuna workflows, threshold selection, SHAP explainability, a FastAPI prediction service, a React frontend, data audits, tests, and GitHub Actions. The React dashboard has been deployed on Vercel; live API integration verification and monitoring remain outstanding.
+
+## Successfully deployed link
+
+[Open the live Customer Churn Prediction dashboard](https://customer-churn-prediction-tan-six.vercel.app)
+
+The frontend production build is ready on Vercel. End-to-end verification of live model inference and explainability is pending.
 
 ## Current dataset
 
@@ -284,4 +290,4 @@ The FastAPI service exposes `GET /health`, `GET /model-info`, `POST /predict`, a
 
 The fitted pipeline and evaluation report are generated locally under `outputs/` and are intentionally excluded from Git. The model-validation GitHub Actions workflow uploads them as a time-limited workflow artifact for review; this artifact is not automatically installed into a Vercel deployment. A production deployment must provision the exact trained artifact through a durable, access-controlled artifact source and configure the API's `CHURN_MODEL_PATH` and `CHURN_REPORT_PATH` accordingly. Do not deploy the API as prediction-ready until `/health` reports `model_loaded: true` and a real `/predict` smoke test succeeds.
 
-Vercel supports Python/FastAPI applications, but this repository's current Vercel configuration and ignored model artifact still require a deployment-specific integration test. See the [Vercel Python runtime guidance](https://vercel.com/docs/functions/runtimes/python) before creating the production project. The current deployment status is **not deployed**; CI success alone is not evidence of a live application.
+Vercel supports Python/FastAPI applications, but this repository's current Vercel configuration and ignored model artifact still require a deployment-specific integration test. See the [Vercel Python runtime guidance](https://vercel.com/docs/functions/runtimes/python) before creating the production project. The frontend production deployment is ready; live model inference and end-to-end verification remain pending. CI success alone is not evidence of working live predictions.
